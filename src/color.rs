@@ -514,7 +514,9 @@ mod tests {
         // the one a lookup by path gives, also for dereferenced symlinks.
         let mut colors = Colors::new(ThemeOption::Default);
         // A different style for every kind of entry, so a wrong one shows.
-        colors.lscolors = Some(LsColors::from_string("fi=33:di=34:ln=36:or=31:ex=32:*.rs=35"));
+        colors.lscolors = Some(LsColors::from_string(
+            "fi=33:di=34:ln=36:or=31:ex=32:*.rs=35",
+        ));
         let icons = Icons::new(false, IconOption::Never, IconTheme::Fancy, " ".to_string());
 
         let tmp_dir = tempfile::tempdir().expect("failed to create temp dir");
