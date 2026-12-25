@@ -21,7 +21,10 @@ impl AccessControl {
         let names = listed_names(path);
         let get = |method: Method| -> Vec<u8> {
             if let Some(names) = &names {
-                if !names.split(|&b| b == 0).any(|n| n == method.name().as_bytes()) {
+                if !names
+                    .split(|&b| b == 0)
+                    .any(|n| n == method.name().as_bytes())
+                {
                     return Vec::new();
                 }
             }
@@ -82,7 +85,10 @@ fn listed_names(path: &Path) -> Option<Vec<u8>> {
     Some(buf[..len].to_vec())
 }
 
-#[cfg(all(unix, not(any(target_os = "linux", target_os = "android", target_os = "macos"))))]
+#[cfg(all(
+    unix,
+    not(any(target_os = "linux", target_os = "android", target_os = "macos"))
+))]
 fn listed_names(_: &Path) -> Option<Vec<u8>> {
     None
 }
