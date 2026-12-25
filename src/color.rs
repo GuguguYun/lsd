@@ -1,6 +1,7 @@
 use crossterm::style::Color;
 use crossterm::style::{Attribute, ContentStyle, StyledContent, Stylize};
 use lscolors::{Indicator, LsColors};
+use std::fs::Metadata;
 use std::path::Path;
 
 pub use crate::flags::color::ThemeOption;
@@ -292,8 +293,16 @@ impl Colors {
         self.style(elem).apply(input.into())
     }
 
-    pub fn colorize_using_path(&self, input: String, path: &Path, elem: &Elem) -> ColoredString {
-        let style_from_path = self.style_from_path(path);
+    /// `metadata` is the entry's own (not followed) metadata, if the caller
+    /// already has it; without it the style lookup reads it again.
+    pub fn colorize_using_path(
+        &self,
+        input: String,
+        path: &Path,
+        metadata: Option<&Metadata>,
+        elem: &Elem,
+    ) -> ColoredString {
+        let style_from_path = self.style_from_path(path, metadata);
         match style_from_path {
             Some(style_from_path) => style_from_path.apply(input),
             None => self.colorize(input, elem),
@@ -304,11 +313,13 @@ impl Colors {
         ContentStyle::default()
     }
 
-    fn style_from_path(&self, path: &Path) -> Option<ContentStyle> {
-        match &self.lscolors {
-            Some(lscolors) => lscolors.style_for_path(path).map(to_content_style),
-            None => None,
+    fn style_from_path(&self, path: &Path, metadata: Option<&Metadata>) -> Option<ContentStyle> {
+        let lscolors = self.lscolors.as_ref()?;
+        match metadata {
+            Some(metadata) => lscolors.style_for_path_with_metadata(path, Some(metadata)),
+            None => lscolors.style_for_path(path),
         }
+        .map(to_content_style)
     }
 
     fn style(&self, elem: &Elem) -> ContentStyle {

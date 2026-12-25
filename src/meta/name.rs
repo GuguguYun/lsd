@@ -6,6 +6,7 @@ use crate::print_error;
 use crate::url::Url;
 use std::cmp::{Ordering, PartialOrd};
 use std::ffi::OsStr;
+use std::fs::Metadata;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug)]
@@ -15,12 +16,15 @@ pub enum DisplayOption<'a> {
     None,
 }
 
-#[derive(Clone, Debug, Eq)]
+#[derive(Clone, Debug)]
 pub struct Name {
     pub name: String,
     path: PathBuf,
     extension: Option<String>,
     file_type: FileType,
+    // The entry's own (not followed) metadata, if already read: `LS_COLORS`
+    // styles the name by it.
+    metadata: Option<Metadata>,
 }
 
 impl Name {
@@ -39,7 +43,13 @@ impl Name {
             path: PathBuf::from(path),
             extension,
             file_type,
+            metadata: None,
         }
+    }
+
+    pub fn with_metadata(mut self, metadata: Option<Metadata>) -> Self {
+        self.metadata = metadata;
+        self
     }
 
     pub fn file_name(&self) -> &str {
@@ -185,7 +195,7 @@ impl Name {
             },
         };
 
-        colors.colorize_using_path(content, &self.path, &elem)
+        colors.colorize_using_path(content, &self.path, self.metadata.as_ref(), &elem)
     }
 
     pub fn extension(&self) -> Option<&str> {
@@ -214,6 +224,8 @@ impl PartialEq for Name {
         self.name.eq_ignore_ascii_case(&other.name.to_lowercase())
     }
 }
+
+impl Eq for Name {}
 
 #[cfg(test)]
 mod test {
@@ -287,6 +299,55 @@ mod test {
                 true
             )
         );
+    }
+
+    #[test]
+    #[cfg(unix)] // Symlinks are hard on Windows
+    fn test_render_with_read_metadata_matches_path_lookup() {
+        use std::os::unix::fs::PermissionsExt;
+
+        // `Meta::from_path` hands the name the metadata it already read, so
+        // that styling it from `LS_COLORS` does not read it again. The style
+        // must be the one a lookup by path gives, also for symlinks that are
+        // dereferenced.
+        let tmp_dir = tempdir().expect("failed to create temp dir");
+        let icons = Icons::new(false, IconOption::Never, FlagTheme::Fancy, " ".to_string());
+        let colors = Colors::new(color::ThemeOption::Default);
+
+        let file = tmp_dir.path().join("file.rs");
+        File::create(&file).expect("failed to create file");
+        let exec = tmp_dir.path().join("exec");
+        File::create(&exec).expect("failed to create file");
+        fs::set_permissions(&exec, fs::Permissions::from_mode(0o755))
+            .expect("failed to set permissions");
+        let dir = tmp_dir.path().join("dir");
+        fs::create_dir(&dir).expect("failed to create dir");
+        let link = tmp_dir.path().join("link");
+        symlink(&file, &link).expect("failed to create symlink");
+        let dangling = tmp_dir.path().join("dangling");
+        symlink(tmp_dir.path().join("missing"), &dangling).expect("failed to create symlink");
+
+        let render = |name: &Name| {
+            name.render(
+                &colors,
+                &icons,
+                &DisplayOption::FileName,
+                HyperlinkOption::Never,
+                true,
+            )
+        };
+        for path in [&file, &exec, &dir, &link, &dangling] {
+            for dereference in [false, true] {
+                let meta = Meta::from_path(path, dereference, PermissionFlag::Rwx).unwrap();
+                let by_path = Name::new(path, meta.name.file_type());
+                assert_eq!(
+                    render(&meta.name),
+                    render(&by_path),
+                    "{} (dereference: {dereference})",
+                    path.display()
+                );
+            }
+        }
     }
 
     #[test]
