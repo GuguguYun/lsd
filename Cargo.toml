@@ -58,6 +58,9 @@ git2 = { version = "0.20", optional = true, default-features = false }
 users = { version = "0.12", package = "uzers" }
 xattr = "1"
 
+[target.'cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))'.dependencies]
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Memory"] }
 

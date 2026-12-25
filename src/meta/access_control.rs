@@ -16,16 +16,23 @@ impl AccessControl {
 
     #[cfg(unix)]
     pub fn for_path(path: &Path) -> Self {
-        let has_acl = !xattr::get(path, Method::Acl.name())
-            .unwrap_or_default()
-            .unwrap_or_default()
-            .is_empty();
-        let selinux_context = xattr::get(path, Method::Selinux.name())
-            .unwrap_or_default()
-            .unwrap_or_default();
-        let smack_context = xattr::get(path, Method::Smack.name())
-            .unwrap_or_default()
-            .unwrap_or_default();
+        // Most entries have none of these attributes: list the names once
+        // and only ask for the ones that are there.
+        let names = listed_names(path);
+        let get = |method: Method| -> Vec<u8> {
+            if let Some(names) = &names {
+                if !names.split(|&b| b == 0).any(|n| n == method.name().as_bytes()) {
+                    return Vec::new();
+                }
+            }
+            xattr::get(path, method.name())
+                .unwrap_or_default()
+                .unwrap_or_default()
+        };
+
+        let has_acl = !get(Method::Acl).is_empty();
+        let selinux_context = get(Method::Selinux);
+        let smack_context = get(Method::Smack);
 
         Self::from_data(has_acl, &selinux_context, &smack_context)
     }
@@ -63,6 +70,21 @@ impl AccessControl {
         }
         colors.colorize(context, &Elem::Context)
     }
+}
+
+/// The names of the entry's extended attributes, NUL separated, or `None` when
+/// they cannot be listed in one call (listing not supported, or more names
+/// than the buffer holds); then each attribute is asked for directly.
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+fn listed_names(path: &Path) -> Option<Vec<u8>> {
+    let mut buf = [0u8; 1024];
+    let len = rustix::fs::llistxattr(path, &mut buf[..]).ok()?;
+    Some(buf[..len].to_vec())
+}
+
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "android", target_os = "macos"))))]
+fn listed_names(_: &Path) -> Option<Vec<u8>> {
+    None
 }
 
 #[cfg(unix)]

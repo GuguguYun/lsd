@@ -975,6 +975,7 @@ dependencies = [
  "once_cell",
  "predicates",
  "pure-rust-locales",
+ "rustix 1.0.8",
  "serde",
  "serde_yaml",
  "serial_test",
